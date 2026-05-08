@@ -28,26 +28,27 @@ class SGHR():
 
     def _load_pc(self, pc_fn):
         if pc_fn[-3:] == 'npy':
-            return np.load(pc_fn)
+            return np.load(pc_fn), None
         else:
             pcd = o3d.io.read_point_cloud(pc_fn)
-            pcd = np.array(pcd.points)[:,0:3]
-            return pcd
+            colors = np.array(pcd.colors) if pcd.has_colors() else None
+            return np.array(pcd.points)[:,0:3], colors
 
     def _load_pcs(self, pc_dir):
         max_pts_per_pc = 50000
         pc_fns = glob(f'{pc_dir}/*.p*')
         if len(pc_fns)<1: pc_fns = glob(f'{pc_dir}/*.npy')
         pc_fns.sort()
-        pcds, frames = [],[]
+        pcds, colors_list, frames = [], [], []
         for pc_fn in pc_fns:
             frame = str.split(pc_fn,'/')[-1]
             frame = str.split(frame,'.')[-2]
             frames.append(frame)
-            pcd = self._load_pc(pc_fn)
-            pcd = np.random.permutation(pcd)[0:max_pts_per_pc]
-            pcds.append(pcd)
-        return pcds, frames
+            pts, colors = self._load_pc(pc_fn)
+            idx = np.random.permutation(len(pts))[:max_pts_per_pc]
+            pcds.append(pts[idx])
+            colors_list.append(colors[idx] if colors is not None else None)
+        return pcds, colors_list, frames
 
     def _determine_vs(self, pcs):
         delta = 0
@@ -177,7 +178,7 @@ class SGHR():
         self._mkdir(kpts_save_dir)
         self._mkdir(pose_save_dir)
         # load pcs
-        pcds, frames = self._load_pcs(pc_dir)
+        pcds, colors_list, frames = self._load_pcs(pc_dir)
         if vs is None:
             self.vs = self._determine_vs(pcds)
         else:
@@ -206,9 +207,23 @@ class SGHR():
         poses = self._multiview_registration(kpts,yohos,overlap,topk,n_cycles)
         for i, pose in enumerate(poses):
             np.savetxt(f'{pose_save_dir}/{frames[i]}.pose.txt',pose)
-        # visual
+        # merge and save
         posed_pcds = [transform_points(pcds[i],poses[i]) for i in range(len(pcds))]
-        self._visual_pcds(posed_pcds)
+        merged = o3d.geometry.PointCloud()
+        merged.points = o3d.utility.Vector3dVector(np.concatenate(posed_pcds, axis=0))
+        rand_colors = [np.tile(np.random.rand(3), (len(pcds[i]), 1)) for i in range(len(pcds))]
+        merged.colors = o3d.utility.Vector3dVector(np.concatenate(rand_colors, axis=0))
+        o3d.io.write_point_cloud(f'{pose_save_dir}/merged_colored.pcd', merged)
+        print(f'Saved {pose_save_dir}/merged_colored.pcd')
+
+        if all(c is not None for c in colors_list):
+            merged_orig = o3d.geometry.PointCloud()
+            merged_orig.points = merged.points
+            merged_orig.colors = o3d.utility.Vector3dVector(np.concatenate(colors_list, axis=0))
+            o3d.io.write_point_cloud(f'{pose_save_dir}/merged_original.pcd', merged_orig)
+            print(f'Saved {pose_save_dir}/merged_original.pcd')
+
+        self._visual_pcds([merged])
 
 if __name__ == '__main__':
     import argparse
