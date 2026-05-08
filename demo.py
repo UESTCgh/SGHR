@@ -18,6 +18,7 @@ class SGHR():
                  yoho_ckpt='/mnt/proj/Methods/YOHO-master/model/PartI_train/model_best.pth') -> None:
         self.cfg,_ = get_config()
         self.device = 'cuda' if torch.cuda.is_available() else 'cpu'
+        print(f'Using device: {self.device}')
         self.extractor = yoho_extractor(fcgf_ckpt,yoho_ckpt,device=self.device)
         self.overlap_estimator = tester(self.cfg)
 

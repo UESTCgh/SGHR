@@ -1,1 +1,14 @@
 .DS*
+.vscode/
+__pycache__/
+dataops/__pycache__/
+model/__pycache__/
+utils/__pycache__/
+yoho/ckpts/backbone/best_val_checkpoint.pth
+yoho/ckpts/yoho/model_best.pth
+data/3dmatch
+data/3dmatch_train
+data/ETH
+data/demo/registration/
+data/scannet
+pre/
