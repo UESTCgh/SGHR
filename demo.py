@@ -183,6 +183,7 @@ class SGHR():
             self.vs = self._determine_vs(pcds)
         else:
             self.vs = vs
+        print(f'Voxel size: {self.vs:.4f}')
         # extract yoho features
         print('Extracting YOHO features...')
         kpts, yohos = [],[]
@@ -222,6 +223,28 @@ class SGHR():
             merged_orig.colors = o3d.utility.Vector3dVector(np.concatenate(colors_list, axis=0))
             o3d.io.write_point_cloud(f'{pose_save_dir}/merged_original.pcd', merged_orig)
             print(f'Saved {pose_save_dir}/merged_original.pcd')
+
+        # compute metrics
+        all_pts = np.concatenate(posed_pcds, axis=0)
+        bbox = np.max(all_pts, axis=0) - np.min(all_pts, axis=0)
+        thickness = float(np.min(bbox))
+
+        rmses = []
+        for i in range(len(posed_pcds)):
+            for j in range(i+1, len(posed_pcds)):
+                src = o3d.geometry.PointCloud()
+                src.points = o3d.utility.Vector3dVector(posed_pcds[i])
+                tgt = o3d.geometry.PointCloud()
+                tgt.points = o3d.utility.Vector3dVector(posed_pcds[j])
+                dists = np.asarray(src.compute_point_cloud_distance(tgt))
+                rmses.append(np.sqrt(np.mean(dists**2)))
+        rmse = float(np.mean(rmses))
+
+        print(f'Point cloud thickness: {thickness:.4f}')
+        print(f'Mean pairwise RMSE:    {rmse:.4f}')
+        np.savetxt(f'{pose_save_dir}/metrics.txt',
+                   [[thickness, rmse]],
+                   header='thickness rmse', comments='')
 
         self._visual_pcds([merged])
 
